@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Agency Floor — your bots, live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --floor-night:#101726; --wall:#161f33; --wall-deep:#0c1220;
+  --lamplight:#ffd9a0; --ink:#e8edf7; --muted:#8a94ab; --line:#26314d;
+  --gain:#4ade80; --loss:#f87171;
+  --momo:#2dd4bf; --dip:#fbbf24; --brk:#fb7185; --scout:#a78bfa; --boss:#fcd34d; --ghost:#cbd5e1;
+  --disp:"Chakra Petch",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--wall-deep); color:var(--ink); font-family:var(--disp); overflow:hidden; user-select:none}
+/* ---------- HUD ---------- */
+#hud{position:fixed; inset:0 0 auto 0; height:52px; z-index:60; display:flex; align-items:center; gap:16px;
+  padding:0 16px; background:linear-gradient(180deg,rgba(9,13,23,.96),rgba(9,13,23,.82));
+  border-bottom:1px solid var(--line); font-size:13px}
+#hud .brand{font-weight:700; letter-spacing:.14em; font-size:14px; white-space:nowrap}
+#hud .brand em{font-style:normal; color:var(--scout)}
+.lamp{width:9px;height:9px;border-radius:50%;display:inline-block;margin-right:7px;background:var(--loss); box-shadow:0 0 8px var(--loss)}
+.lamp.open{background:var(--gain); box-shadow:0 0 10px var(--gain)}
+#mktline{font-family:var(--mono); color:var(--muted); white-space:nowrap}
+#mktline b{color:var(--ink); font-weight:600}
+.hudstat{font-family:var(--mono); color:var(--muted); white-space:nowrap; display:none}
+.hudstat b{color:var(--ink)}
+@media(min-width:900px){.hudstat{display:inline}}
+#fund{font-family:var(--mono); color:var(--muted); white-space:nowrap}
+#fund b{color:var(--boss)}
+#sndbtn{background:none;border:1px solid var(--line);border-radius:5px;color:var(--muted);
+  font-family:var(--mono);font-size:11px;padding:3px 8px;cursor:pointer}
+#sndbtn.on{color:var(--boss);border-color:var(--boss)}
+#paper{margin-left:auto; font-family:var(--mono); font-size:11px; letter-spacing:.12em; color:#0c1220;
+  background:var(--lamplight); padding:4px 10px; border-radius:4px; font-weight:600; white-space:nowrap}
+/* ---------- ticker ---------- */
+#tickerwrap{position:fixed; top:52px; left:0; right:0; height:30px; z-index:55; overflow:hidden;
+  background:rgba(12,18,32,.9); border-bottom:1px solid var(--line)}
+#tick{display:inline-block; white-space:nowrap; font-family:var(--mono); font-size:12px; line-height:30px; will-change:transform}
+#tick .sym{color:var(--muted); margin-left:26px}
+#tick .px{color:var(--ink)} #tick .up{color:var(--gain)} #tick .dn{color:var(--loss)}
+#tick .simtag{color:#0c1220;background:var(--muted);border-radius:3px;padding:1px 6px;margin-left:26px;font-size:10px;letter-spacing:.1em}
+/* ---------- news banner ---------- */
+#news{position:fixed; top:82px; left:50%; transform:translate(-50%,-320%); z-index:58; pointer-events:none;
+  font-family:var(--mono); font-size:12px; letter-spacing:.06em; padding:7px 14px; border-radius:0 0 10px 10px;
+  background:#e8edf7; color:#0c1220; font-weight:600; transition:transform .35s ease; white-space:nowrap;
+  box-shadow:0 10px 30px rgba(0,0,0,.5)}
+#news.show{transform:translate(-50%,0)}
+#news.red{background:var(--loss)} #news.green{background:var(--gain)}
+/* screen tint for events */
+#tint{position:fixed; inset:0; z-index:40; pointer-events:none; opacity:0; transition:opacity .5s}
+#tint.red{background:radial-gradient(circle at 50% 30%, rgba(248,113,113,.16), transparent 70%); opacity:1}
+#tint.green{background:radial-gradient(circle at 50% 30%, rgba(74,222,128,.13), transparent 70%); opacity:1}
+/* ---------- stage ---------- */
+#stage{position:fixed; inset:82px 0 0 0; overflow:hidden; touch-action:none;
+  background:
+    radial-gradient(1200px 500px at 70% -80px, rgba(255,217,160,.07), transparent 60%),
+    linear-gradient(180deg, var(--wall) 0%, var(--wall) 34%, var(--floor-night) 34.2%, #0d1424 100%)}
+.walldeco{position:absolute; top:0; left:0; right:0; height:34%; pointer-events:none}
+.frame{position:absolute; border:1px solid var(--line); border-radius:6px; background:rgba(12,18,32,.55); overflow:hidden}
+.frame .bars{display:flex; align-items:flex-end; gap:8%; height:58%; margin:12% 12% 0}
+.frame .bars i{flex:1; background:var(--gain); opacity:.5; border-radius:2px 2px 0 0}
+.frame .bars i.dn{background:var(--loss)}
+.frame label{position:absolute; bottom:6px; left:10px; font-family:var(--mono); font-size:9px; color:var(--muted); letter-spacing:.12em; white-space:nowrap}
+.clockwall{position:absolute; font-family:var(--mono); color:var(--muted); font-size:11px; letter-spacing:.14em; text-align:center; pointer-events:auto; cursor:pointer}
+.clockwall b{display:block; font-size:20px; color:var(--ink); font-weight:600; letter-spacing:.06em}
+.gatewall{position:absolute; font-family:var(--mono); color:var(--muted); font-size:10px; letter-spacing:.12em; width:236px; pointer-events:none}
+.gatewall b{color:var(--boss); font-weight:600}
+.gatewall .bar{height:7px; border:1px solid var(--line); border-radius:4px; margin-top:5px; overflow:hidden; background:rgba(12,18,32,.6)}
+.gatewall .bar i{display:block; height:100%; background:linear-gradient(90deg, var(--boss), #f59e0b); width:0%}
+.floorgrid{position:absolute; left:0; right:0; top:34%; bottom:0; pointer-events:none;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 44px, rgba(138,148,171,.06) 44px 45px),
+    repeating-linear-gradient(90deg, transparent 0 84px, rgba(138,148,171,.05) 84px 85px);
+  mask-image:linear-gradient(180deg,transparent,black 14%);
+  -webkit-mask-image:linear-gradient(180deg,transparent,black 14%)}
+.pool{position:absolute; border-radius:50%; pointer-events:none;
+  background:radial-gradient(closest-side, rgba(255,217,160,.13), transparent 72%); transition:opacity 2s}
+body.closed .pool{opacity:.25}
+.desk{position:absolute; pointer-events:none}
+.desk .top{width:120px; height:14px; background:#233150; border-radius:3px; box-shadow:0 14px 0 -6px #1b2743}
+.desk .mon{position:absolute; top:-26px; left:18px; width:34px; height:22px; border-radius:3px; background:#0b1120; border:1px solid #2c3a5e; overflow:hidden}
+.desk .mon i{position:absolute; left:3px; right:3px; bottom:3px; height:8px; background:linear-gradient(90deg, var(--gain), transparent 70%); opacity:.8}
+.desk .mon.red i{background:linear-gradient(90deg, var(--loss), transparent 70%)}
+.desk .mon2{left:64px}
+body.closed .desk .mon i{opacity:.12}
+#archive{position:absolute; pointer-events:none}
+#archive .arch-label{font-family:var(--mono); font-size:10px; letter-spacing:.22em; color:var(--muted);
+  border:1px solid var(--line); border-radius:4px; padding:3px 8px; background:rgba(12,18,32,.6); display:inline-block; margin-bottom:6px}
+.tomb{position:absolute; width:46px; text-align:center; pointer-events:auto; cursor:pointer}
+.tomb svg{display:block; margin:0 auto}
+.tomb .pf{font-family:var(--mono); font-size:8.5px; line-height:1.3; color:var(--muted); margin-top:2px; letter-spacing:.04em}
+.tomb:hover .pf{color:var(--ink)}
+/* ---------- entities ---------- */
+.bot{position:absolute; left:0; top:0; will-change:transform; cursor:grab; border:0; background:none; padding:0;
+  font:inherit; color:inherit; text-align:center; -webkit-tap-highlight-color:transparent}
+.bot:active{cursor:grabbing}
+.bot:focus-visible{outline:2px solid var(--lamplight); outline-offset:6px; border-radius:12px}
+.bot .body{position:relative; display:inline-block; transition:filter .3s}
+.bot:hover .body{filter:drop-shadow(0 0 8px var(--c,#2dd4bf))}
+.bot .shadow{position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); width:58px; height:12px; border-radius:50%; background:rgba(0,0,0,.45); filter:blur(2px)}
+.bot .svgwrap{position:relative; animation:bob 2.6s ease-in-out infinite; display:inline-block}
+.bot.sleeping .svgwrap{animation:none; transform:translateY(3px)}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.bot.dizzy .svgwrap{animation:spinz .5s linear infinite}
+@keyframes spinz{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.bot.greeting .svgwrap{animation:hop .45s ease-out 2}
+@keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-14px)}}
+body.disco .bot .svgwrap{animation:dance .32s ease-in-out infinite alternate}
+@keyframes dance{from{transform:translateY(0) rotate(-9deg)}to{transform:translateY(-10px) rotate(9deg)}}
+.bot .flame{position:absolute; left:50%; bottom:-2px; transform:translateX(-50%); width:14px; height:16px;
+  border-radius:50% 50% 60% 60%; filter:blur(1px);
+  background:radial-gradient(circle at 50% 20%, #fff5, transparent 70%), var(--c,#2dd4bf);
+  opacity:.65; animation:flick .35s ease-in-out infinite alternate}
+@keyframes flick{from{transform:translateX(-50%) scaleY(.85)}to{transform:translateX(-50%) scaleY(1.15)}}
+.bot.sleeping .flame{opacity:.12; animation:none}
+.chip{position:absolute; left:50%; bottom:calc(100% + 10px); transform:translateX(-50%);
+  background:rgba(10,15,27,.92); border:1px solid var(--line); border-left:3px solid var(--c,#2dd4bf);
+  border-radius:8px; padding:5px 9px 6px; min-width:118px; pointer-events:none; box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.chip .nm{font-weight:700; font-size:12px; letter-spacing:.08em; color:var(--c,#2dd4bf); white-space:nowrap}
+.chip .st{font-family:var(--mono); font-size:9.5px; color:var(--muted); margin-top:1px; white-space:nowrap; letter-spacing:.04em}
+.chip .st b{color:var(--ink); font-weight:500}
+.chip .pl{font-family:var(--mono); font-size:9.5px; margin-top:1px; white-space:nowrap}
+.pl.up{color:var(--gain)} .pl.dn{color:var(--loss)} .pl.fl{color:var(--muted)}
+.bubble{position:absolute; left:66%; bottom:calc(100% + 58px); width:172px; background:var(--ink); color:#0c1220;
+  font-size:11.5px; line-height:1.35; border-radius:10px; padding:8px 10px; font-weight:600; opacity:0;
+  transform:translateY(6px) scale(.94); transform-origin:bottom left; transition:opacity .25s, transform .25s;
+  pointer-events:none; z-index:5}
+.bubble:after{content:""; position:absolute; left:14px; top:100%; border:7px solid transparent; border-top-color:var(--ink)}
+.bot.talking .bubble{opacity:1; transform:translateY(0) scale(1)}
+.zzz{position:absolute; left:70%; bottom:calc(100% + 8px); font-family:var(--mono); color:var(--muted); font-size:13px; opacity:0; pointer-events:none}
+.bot.sleeping .zzz{opacity:.9; animation:zfloat 3s ease-in-out infinite}
+@keyframes zfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.bot.ghostb{opacity:.55}
+.bot.ghostb .svgwrap{animation:ghostbob 4s ease-in-out infinite}
+@keyframes ghostbob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.bot.ghostb .shadow{opacity:.25}
+.bot.ghostb .chip{border-left-color:var(--ghost)}
+.bot.ghostb .chip .nm{color:var(--ghost)}
+/* coins & hearts */
+.coin{position:absolute; width:22px; height:22px; margin:-11px; z-index:30; pointer-events:none; animation:coindrop .4s ease-out}
+@keyframes coindrop{from{transform:translateY(-40px) scale(.4); opacity:0}to{transform:none; opacity:1}}
+.coin svg{animation:coinspin 1.2s linear infinite}
+@keyframes coinspin{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.25)}}
+.heart{position:absolute; font-size:14px; z-index:50; pointer-events:none; animation:heartup 1.1s ease-out forwards}
+@keyframes heartup{from{opacity:1; transform:translateY(0) scale(.8)}to{opacity:0; transform:translateY(-46px) scale(1.3)}}
+/* disco */
+body.disco #stage{animation:hue 1.2s linear infinite}
+@keyframes hue{from{filter:hue-rotate(0)}to{filter:hue-rotate(360deg)}}
+body.disco .pool{opacity:1 !important}
+/* dossier */
+#dossier{position:fixed; right:14px; bottom:14px; width:330px; max-width:calc(100vw - 28px);
+  background:rgba(10,15,27,.97); border:1px solid var(--line); border-radius:12px; padding:14px 16px 15px;
+  z-index:70; display:none; box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#dossier.show{display:block; animation:rise .22s ease-out}
+@keyframes rise{from{opacity:0; transform:translateY(10px)}to{opacity:1}}
+#dossier h2{font-size:16px; letter-spacing:.08em; margin-bottom:2px}
+#dossier .role{font-family:var(--mono); font-size:10.5px; color:var(--muted); letter-spacing:.1em; margin-bottom:9px}
+#dossier .row{display:flex; justify-content:space-between; gap:10px; font-family:var(--mono); font-size:11.5px; padding:4px 0; border-top:1px dashed var(--line)}
+#dossier .row span{color:var(--muted)} #dossier .row b{font-weight:500; text-align:right}
+#dossier .quote{margin-top:10px; font-size:12px; color:var(--ink); font-style:italic; line-height:1.4}
+#dossier .fine{margin-top:8px; font-family:var(--mono); font-size:9.5px; color:var(--muted); line-height:1.5}
+#dossier .close{position:absolute; top:8px; right:10px; background:none; border:0; color:var(--muted); font-size:16px; cursor:pointer; font-family:var(--mono)}
+#dossier .close:hover{color:var(--ink)}
+#hint{position:fixed; right:14px; bottom:14px; z-index:50; text-align:right; font-family:var(--mono);
+  font-size:10.5px; color:var(--muted); letter-spacing:.06em; line-height:1.7;
+  background:rgba(10,15,27,.8); border:1px solid var(--line); border-radius:8px; padding:7px 10px}
+#dossier.show ~ #hint{display:none}
+@media(max-width:700px){#hint{display:none}}
+@media (prefers-reduced-motion: reduce){
+  .bot .svgwrap,.bot.ghostb .svgwrap,.flame,.zzz,.coin svg,body.disco #stage{animation:none !important}
+}
+</style>
+</head>
+<body>
+<div id="hud">
+  <span class="brand">THE <em>AGENCY</em> FLOOR</span>
+  <span id="mktline"><span class="lamp" id="lampdot"></span><b id="mktstate">…</b> <span id="mktclock"></span></span>
+  <span class="hudstat">bankroll <b>$250</b> · 5 bots</span>
+  <span class="hudstat">day division <b>7 interviewed · 0 hired</b></span>
+  <span id="fund">office fund <b id="fundval">$0</b></span>
+  <button id="sndbtn" aria-label="toggle sound">♪ off</button>
+  <span id="paper">PAPER MONEY — PRACTICE ONLY</span>
+</div>
+<div id="tickerwrap"><div id="tick"></div></div>
+<div id="news"></div>
+<div id="tint"></div>
+
+<div id="stage">
+  <div class="walldeco" id="walldeco"></div>
+  <div class="floorgrid"></div>
+  <div id="pools"></div>
+  <div id="desks"></div>
+  <div id="archive"></div>
+  <div id="coins"></div>
+  <div id="ents"></div>
+</div>
+
+<div id="hint">WASD / click floor — walk the Boss · drag a bot to toss it (gently)<br>
+double-click floor — drop a coin · click a bot — dossier · tape simulated</div>
+
+<div id="dossier" role="dialog" aria-label="bot dossier">
+  <button class="close" aria-label="close">✕</button>
+  <h2 id="d-name"></h2>
+  <div class="role" id="d-role"></div>
+  <div id="d-rows"></div>
+  <div class="quote" id="d-quote"></div>
+  <div class="fine" id="d-fine"></div>
+</div>
+
+<script>
+/* ============ DATA — the real roster, real stats from the lab ============ */
+const BOTS = [
+  { id:"momo", name:"MOMO", hex:"#2dd4bf", role:"TREND FOLLOWER · DAILY CREW",
+    status:"HOLDING SPY + QQQ", pl:"positions ~$47.50", plclass:"fl",
+    rows:[["strategy","10/50-day momentum"],["symbols","SPY · QQQ"],["bankroll","$50.00"],
+      ["positions","$23.75 SPY · $23.75 QQQ"],["sharpe (3y, SPY)","0.96"],
+      ["worst fall (20y)","-17% vs holder's -55%"],["hired","Jul 15, 2026"]],
+    quote:"“I don't predict. I follow. The trend pays my salary.”",
+    fine:"Acts once daily at next open. Regime-filtered. Stops always on.",
+    lines:["Trend's my only friend.","SPY over the 200-day. We ride.","I don't predict. I follow.",
+      "Missed tops are cheaper than caught knives.","Twenty backtested years. Still humble."],
+    greet:"Boss on the floor! Trend intact, sir.", coinline:"Every dollar is a soldier.",
+    accessory:"visor", sleeps:true },
+  { id:"dip", name:"DIPBUYER", hex:"#fbbf24", role:"MEAN REVERSION · DAILY CREW",
+    status:"IN CASH — waiting for panic", pl:"$50.00 dry powder", plclass:"fl",
+    rows:[["strategy","RSI-2 panic dips"],["symbols","AAPL · MSFT"],["bankroll","$50.00"],
+      ["positions","none — by design"],["win rate (5y)","63–70%"],
+      ["probation","MSFT (weak recent 3y)"],["hired","Jul 15, 2026"]],
+    quote:"“I buy tears. Everyone's calm today. Useless.”",
+    fine:"Buys only real panic (RSI-2 under 10), sells the bounce. Patience is a position.",
+    lines:["I buy tears.","RSI is 50-something. Boring.","Patience is a position.",
+      "Wake me when there's panic.","Comfort never goes on sale."],
+    greet:"Boss. Nothing is on sale. I checked twice.", coinline:"A discount! My favorite.",
+    accessory:"basket", sleeps:true },
+  { id:"brk", name:"BREAKER", hex:"#fb7185", role:"BREAKOUT HUNTER · DAILY CREW",
+    status:"IN CASH — watching NVDA", pl:"$50.00 coiled", plclass:"fl",
+    rows:[["strategy","20-day high breakout"],["symbols","NVDA"],["bankroll","$50.00"],
+      ["positions","none — box unbroken"],["CAGR (20y test)","17.1%"],
+      ["worst fall","-44% vs NVDA's own -80%"],["hired","Jul 15, 2026"]],
+    quote:"“The box holds. When it breaks, I'm already gone.”",
+    fine:"Buys fresh 20-day highs, exits on 10-day lows. Stop under the low. Always.",
+    lines:["The box holds. I wait.","No new 20-day high, no trade.","When it breaks, I'm already gone.",
+      "My stop is under the low. Always.","Discipline is my only indicator."],
+    greet:"Boss. The box has not broken. I have not blinked.", coinline:"Acquired. Cleanly.",
+    accessory:"binoculars", sleeps:true },
+  { id:"triplema", name:"TRIPLEMA", hex:"#fb923c", role:"TREND ALIGNMENT · GOLD DESK",
+    status:"WATCHING GLD", pl:"trend-aligned or cash", plclass:"fl",
+    rows:[["strategy","20 > 50 > 100-day stack"],["symbol","GLD (gold)"],["bankroll","$50.00"],
+      ["hired","Jul 20, 2026 — passed holdout"],["cleared","SPY, QQQ, GLD (3 of 5 markets)"],
+      ["edge","~half the drawdown of buy & hold"],["proving","forward, in paper"]],
+    quote:"“I gave up chasing tops. I just avoid the cliffs.”",
+    fine:"First bot hired through a sealed multi-market holdout. Its edge is risk-adjusted — a smoother ride, not a money printer.",
+    lines:["All three averages agree, or I'm out.","Gold's trending — I'm aboard.",
+      "I'd rather miss a rally than eat a crash.","Smooth is fast, measured over 20 years.",
+      "The holdout hired me. I earned this desk."],
+    greet:"Boss. Gold trend intact, drawdown contained.", coinline:"Into the vault it goes.",
+    accessory:"antenna", sleeps:true },
+  { id:"scout", name:"SCOUT", hex:"#a78bfa", role:"MARKET-WIDE MOMENTUM · WEEKLY ROTATION",
+    status:"HOLDING 5 OF 105", pl:"DELL·MU·AMD·DDOG·INTC", plclass:"fl",
+    rows:[["strategy","top-5 of 105 by 6-mo strength"],["rotation","Fridays after close"],
+      ["bankroll","$50.00 ($9.50/slot)"],["holdings","DELL MU AMD DDOG INTC"],
+      ["screen (5y)","beat SPY 6.6× — biased*"],["real exam","paper-forward, running"],
+      ["hired","Jul 16, 2026"]],
+    quote:"“Scanned 105 tickers before breakfast. I only date winners.”",
+    fine:"*Screening backtest is survivorship-flattered. The forward paper record is the truth.",
+    lines:["Scanned 105 tickers before breakfast.","DELL, +245% in six months. Obviously.",
+      "Momentum is a rumor that keeps being true.","Friday I rotate. No feelings.",
+      "The market is closed. I am still reading."],
+    greet:"Boss. 105 names scanned. You look bullish today.", coinline:"Logged. Momentum: positive.",
+    accessory:"radar", sleeps:false }
+];
+const GHOSTS = [
+  { id:"g1", name:"RANGERIDER", pf:"PF 0.77 · 246 trades",
+    story:"Bought every breakout on SPY, QQQ, then AMD. They kept fading. Archived twice — with honors for improving under coaching.",
+    lines:["...they all faded...","...the box lied to me..."] },
+  { id:"g2", name:"GAPSNAP", pf:"PF 0.98 · so close",
+    story:"The near-passer. Faded gap-downs on three ponds: 0.98, 0.99, 0.90. The edge was real — and exactly the size of the toll.",
+    lines:["...one cent short of forever...","...the toll... always the toll..."] },
+  { id:"g3", name:"VWAPDIPPER", pf:"PF 0.34 · 280 trades",
+    story:"Bought stretches below VWAP. Won 65% of trades; the losers ate everything. Death by a thousand small cuts, in reverse.",
+    lines:["...the dip kept dipping...","...I won so often... and lost..."] },
+  { id:"g4", name:"DRIFTRIDER", pf:"PF 0.96 · 205 trades",
+    story:"Harvested AMD's intraday current — which turned out to be one hot quarter diluted into fourteen honest months.",
+    lines:["...the current was a memory...","...82 good days... then truth..."] }
+];
+const TOMBS = [["RANGERIDER","0.77"],["FADEBREAK","0.64"],["VWAPDIPPER","0.34"],
+  ["GAPSNAP","0.98"],["DRIFTRIDER","0.96"],["RANGERIDER2","0.64"],["GAPSNAP II","0.90"]];
+const TICKS = [["SPY",628.4],["QQQ",566.2],["AAPL",232.1],["MSFT",502.8],["NVDA",172.6],
+  ["DELL",138.9],["MU",158.3],["AMD",226.4],["DDOG",142.7],["INTC",34.8]];
+
+/* ============ SVG BUILDERS ============ */
+function robotSVG(hex, acc){
+  const blink = ()=>(3.6+Math.random()*2.4).toFixed(1);
+  const eyes = acc==="binoculars" ? `
+    <circle cx="30" cy="29" r="7" fill="#0c1220" stroke="${hex}" stroke-width="2.4"/>
+    <circle cx="46" cy="29" r="7" fill="#0c1220" stroke="${hex}" stroke-width="2.4"/>
+    <rect x="35" y="27" width="6" height="4" fill="${hex}"/>
+    <circle cx="30" cy="29" r="2.2" fill="${hex}" opacity=".9"/>
+    <circle cx="46" cy="29" r="2.2" fill="${hex}" opacity=".9"/>` : `
+    <ellipse cx="31" cy="29" rx="4" ry="4.4" fill="#dff3ff">
+      <animate attributeName="ry" values="4.4;4.4;0.7;4.4" keyTimes="0;.9;.95;1" dur="${blink()}s" repeatCount="indefinite"/>
+    </ellipse>
+    <ellipse cx="45" cy="29" rx="4" ry="4.4" fill="#dff3ff">
+      <animate attributeName="ry" values="4.4;4.4;0.7;4.4" keyTimes="0;.9;.95;1" dur="${blink()}s" repeatCount="indefinite"/>
+    </ellipse>`;
+  let top = `<line x1="38" y1="4" x2="38" y2="11" stroke="${hex}" stroke-width="2"/><circle cx="38" cy="4" r="3" fill="${hex}"/>`;
+  let extra = "";
+  if(acc==="visor"){
+    top = `<line x1="38" y1="3" x2="38" y2="10" stroke="${hex}" stroke-width="2"/><path d="M38 1 l9 3 -9 3 z" fill="${hex}"/>`;
+    extra = `<path d="M17 17 h42 a3 3 0 0 1 0 7 h-42 a3 3 0 0 1 0 -7" fill="${hex}" opacity=".9"/>`;
+  }
+  if(acc==="radar"){
+    top = `<g><path d="M28 8 a10 10 0 0 1 20 0 l-2 3 h-16 z" fill="#223052" stroke="${hex}" stroke-width="1.6"/>
+      <g><line x1="38" y1="9" x2="38" y2="0" stroke="${hex}" stroke-width="2"></line>
+      <animateTransform attributeName="transform" type="rotate" dur="2.4s" repeatCount="indefinite" values="-40 38 9;40 38 9;-40 38 9" keyTimes="0;.5;1"/></g>
+      <circle cx="38" cy="9" r="2" fill="${hex}"/></g>`;
+  }
+  if(acc==="basket"){
+    extra = `<g transform="translate(60,52)"><path d="M0 4 h14 l-2.5 10 h-9 z" fill="none" stroke="${hex}" stroke-width="2"/>
+      <path d="M3 4 a4 4 0 0 1 8 0" fill="none" stroke="${hex}" stroke-width="1.6"/>
+      <circle cx="5" cy="8" r="1.4" fill="${hex}"/><circle cx="9" cy="9" r="1.4" fill="${hex}"/></g>`;
+  }
+  if(acc==="crown"){
+    top = `<path d="M28 10 l3 -7 4 5 3 -6 3 6 4 -5 3 7 z" fill="${hex}" stroke="#0c1220" stroke-width=".6"/>`;
+    extra = `<path d="M35 40 l3 5 3 -5 -1.5 12 -1.5 3 -1.5 -3 z" fill="#f87171"/>`;
+  }
+  return `<svg width="76" height="86" viewBox="0 0 76 86" aria-hidden="true">
+    ${top}
+    <rect x="16" y="11" width="44" height="27" rx="12" fill="#223052" stroke="#2c3a5e"/>
+    <rect x="21" y="16" width="34" height="19" rx="8" fill="#0c1220"/>
+    ${eyes}
+    ${extra}
+    <rect x="8" y="46" width="9" height="18" rx="4.5" fill="#1c2740" stroke="#2c3a5e"/>
+    <rect x="59" y="46" width="9" height="18" rx="4.5" fill="#1c2740" stroke="#2c3a5e"/>
+    <rect x="15" y="41" width="46" height="31" rx="10" fill="#1c2740" stroke="#2c3a5e"/>
+    <circle cx="27" cy="53" r="3.4" fill="${hex}"/>
+    <rect x="35" y="50" width="4" height="7" rx="1" fill="${hex}" opacity=".55"/>
+    <rect x="41" y="47" width="4" height="10" rx="1" fill="${hex}" opacity=".75"/>
+    <rect x="47" y="52" width="4" height="5" rx="1" fill="${hex}" opacity=".4"/>
+  </svg>`;
+}
+function ghostSVG(){
+  return `<svg width="64" height="72" viewBox="0 0 64 72" aria-hidden="true">
+    <line x1="32" y1="3" x2="32" y2="10" stroke="#cbd5e1" stroke-width="2"/><circle cx="32" cy="3" r="2.6" fill="#cbd5e1"/>
+    <path d="M10 66 v-32 a22 22 0 0 1 44 0 v32 l-7 -6 -7 6 -8 -6 -8 6 -7 -6 z" fill="#e5eaf3" opacity=".28" stroke="#cbd5e1" stroke-opacity=".5"/>
+    <ellipse cx="25" cy="32" rx="3.6" ry="5" fill="#0c1220" opacity=".8"/><ellipse cx="41" cy="32" rx="3.6" ry="5" fill="#0c1220" opacity=".8"/>
+    <path d="M27 44 q5 4 10 0" stroke="#0c1220" stroke-width="2" fill="none" opacity=".6"/></svg>`;
+}
+function tombSVG(){
+  return `<svg width="38" height="30" viewBox="0 0 38 30" aria-hidden="true">
+    <path d="M5 30 v-13 a14 14 0 0 1 28 0 v13 z" fill="#1c2740" stroke="#2c3a5e"/>
+    <line x1="19" y1="9" x2="19" y2="19" stroke="#8a94ab" stroke-width="2"/>
+    <line x1="14" y1="13" x2="24" y2="13" stroke="#8a94ab" stroke-width="2"/></svg>`;
+}
+function coinSVG(){
+  return `<svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9.5" fill="#fcd34d" stroke="#b45309" stroke-width="1.6"/>
+    <text x="11" y="15" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e" font-family="monospace">$</text></svg>`;
+}
+
+/* ============ SOUND (off by default) ============ */
+let AC=null, sndOn=false;
+function beep(f0,f1,dur,type,vol){
+  if(!sndOn) return;
+  try{
+    AC = AC || new (window.AudioContext||window.webkitAudioContext)();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type||"square"; o.frequency.setValueAtTime(f0,AC.currentTime);
+    o.frequency.exponentialRampToValueAtTime(Math.max(f1,1),AC.currentTime+dur);
+    g.gain.setValueAtTime(vol||.035,AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+dur);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime+dur);
+  }catch(e){}
+}
+document.getElementById("sndbtn").addEventListener("click",function(){
+  sndOn=!sndOn; this.textContent=sndOn?"♪ on":"♪ off"; this.classList.toggle("on",sndOn);
+  if(sndOn) beep(660,990,.12);
+});
+
+/* ============ SCENE ============ */
+const stage=document.getElementById("stage"), entsEl=document.getElementById("ents");
+let W=0,H=0,floorTop=0,floorBot=0;
+function measure(){ const r=stage.getBoundingClientRect(); W=r.width; H=r.height; floorTop=H*0.34+52; floorBot=H-26; }
+measure(); addEventListener("resize",()=>{measure(); buildDecor();});
+
+function tradingDaysSince(iso){
+  const start=new Date(iso+"T00:00:00"), now=new Date(); let n=0;
+  for(let d=new Date(start); d<=now; d.setDate(d.getDate()+1)){
+    const w=d.getDay(); if(w!==0&&w!==6) n++;
+  }
+  return Math.max(n,1);
+}
+function buildDecor(){
+  const wd=document.getElementById("walldeco");
+  const mkBars=n=>Array.from({length:n},()=>{const h=20+Math.random()*70,dn=Math.random()<.35;
+    return `<i style="height:${h}%" class="${dn?'dn':''}"></i>`;}).join("");
+  const days=tradingDaysSince("2026-07-16");
+  const gate = days<=30 ? {label:"GATE 1",n:days,of:30} : {label:"GATE 2",n:Math.min(days,90),of:90};
+  const pct=Math.min(100, gate.n/gate.of*100).toFixed(0);
+  wd.innerHTML = `
+    <div class="frame" style="left:4%;top:16%;width:150px;height:84px"><div class="bars">${mkBars(7)}</div><label>SPY · 20Y EXAM</label></div>
+    <div class="frame" style="left:32%;top:10%;width:248px;height:92px"><div class="bars">${mkBars(9)}</div><label>THE STANDARD: PF &lt; 1 → ARCHIVED</label></div>
+    <div class="clockwall" id="discoclock" style="left:66%;top:20%"><b id="wallclock">--:--</b>NEW YORK</div>
+    <div class="gatewall" style="right:4%;top:18%">PROOF CAMPAIGN — <b>${gate.label}</b> · DAY ${gate.n}/${gate.of}
+      <div class="bar"><i style="width:${pct}%"></i></div>forward-only · gates do not move</div>`;
+  document.getElementById("pools").innerHTML = `
+    <div class="pool" style="left:30%;top:44%;width:380px;height:150px"></div>
+    <div class="pool" style="left:58%;top:62%;width:430px;height:170px"></div>
+    <div class="pool" style="left:80%;top:40%;width:300px;height:130px"></div>`;
+  document.getElementById("desks").innerHTML = `
+    <div class="desk" style="left:36%;top:46%;transform:scale(.8)"><div class="mon"><i></i></div><div class="mon mon2 red"><i></i></div><div class="top"></div></div>
+    <div class="desk" style="left:62%;top:52%;transform:scale(.92)"><div class="mon"><i></i></div><div class="mon mon2"><i></i></div><div class="top"></div></div>
+    <div class="desk" style="left:82%;top:66%;transform:scale(1.05)"><div class="mon red"><i></i></div><div class="mon mon2"><i></i></div><div class="top"></div></div>
+    <div class="desk" style="left:46%;top:74%;transform:scale(1.12)"><div class="mon"><i></i></div><div class="mon mon2"><i></i></div><div class="top"></div></div>`;
+  const arch=document.getElementById("archive");
+  arch.style.cssText="left:2%;bottom:20%;width:26%";
+  arch.innerHTML = `<span class="arch-label">ARCHIVE WING — 7 INTERVIEWED · 0 HIRED</span>` +
+    TOMBS.map((t,i)=>`<div class="tomb" data-tomb="${i}" style="left:${(i%4)*24}%;top:${32+Math.floor(i/4)*72}px" title="${t[0]}">
+      ${tombSVG()}<div class="pf">${t[0]}<br>PF ${t[1]}</div></div>`).join("");
+  wireTombs(); wireDisco();
+  try{ updateMarket(); }catch(e){}
+}
+
+/* ============ ENTITIES ============ */
+const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ents=[];
+function zone(kind){
+  if(kind==="ghost") return {x0:0.06,x1:0.21,y0:0.30,y1:0.86};
+  return {x0:0.31,x1:0.92,y0:0.06,y1:0.94};
+}
+function spot(z){ return {x:(z.x0+Math.random()*(z.x1-z.x0))*W, y:floorTop+(z.y0+Math.random()*(z.y1-z.y0))*(floorBot-floorTop)}; }
+
+function makeEnt(data,kind){
+  const el=document.createElement("button");
+  el.className="bot"+(kind==="ghost"?" ghostb":"");
+  el.style.setProperty("--c",data.hex||"#cbd5e1");
+  el.setAttribute("aria-label",data.name+" — open dossier");
+  const chip = kind==="ghost"
+    ? `<div class="chip"><div class="nm">${data.name}</div><div class="st">${data.pf}</div></div>`
+    : `<div class="chip"><div class="nm">${data.name}</div><div class="st"><b>${data.status}</b></div><div class="pl ${data.plclass}">${data.pl}</div></div>`;
+  el.innerHTML=`${chip}<div class="bubble"></div><div class="zzz">z z z</div>
+    <div class="body"><div class="shadow"></div>
+      <div class="svgwrap">${kind==="ghost"?ghostSVG():robotSVG(data.hex,data.accessory)}</div>
+      ${kind==="ghost"?"":'<div class="flame"></div>'}</div>`;
+  entsEl.appendChild(el);
+  const z=zone(kind), p=spot(z);
+  const e={data,kind,el,z,x:p.x,y:p.y,tx:p.x,ty:p.y,
+    speed:kind==="ghost"?14+Math.random()*8:26+Math.random()*16,
+    wait:Math.random()*2,talkAt:3+Math.random()*7,deskIdx:null,sleeping:false,
+    vx:0,vy:0,thrown:false,dragging:false,boost:1,frozen:0,greetCool:0,
+    bub:el.querySelector(".bubble"),wrap:el.querySelector(".svgwrap")};
+  wirePointer(e);
+  ents.push(e); return e;
+}
+BOTS.forEach((b,i)=>{ const e=makeEnt(b,"bot"); e.deskIdx=i<4?i:null; });
+GHOSTS.forEach(g=>makeEnt(g,"ghost"));
+/* THE BOSS — that's you */
+const boss=makeEnt({id:"boss",name:"THE BOSS",hex:"#fcd34d",role:"OWNER · THAT'S YOU",
+  status:"inspecting the floor", pl:"controls: WASD / click floor", plclass:"fl",
+  rows:[["role","owner & final risk manager"],["superpower","holding the gates"],
+    ["record","7 honest archives, $0 real lost"],["office fund","see HUD"]],
+  quote:"“I don't need luck. I have a ledger.”",
+  fine:"Walk with WASD or click the floor. Bots salute when you're near.",
+  lines:[], accessory:"crown", sleeps:false},"bot");
+boss.isBoss=true; boss.z={x0:0.05,x1:0.95,y0:0.02,y1:0.97};
+boss.x=boss.tx=W*0.55; boss.y=boss.ty=floorTop+(floorBot-floorTop)*0.6;
+
+const DESK_SPOTS=()=>[
+  {x:W*0.36+60,y:floorTop+(floorBot-floorTop)*0.30},
+  {x:W*0.62+60,y:floorTop+(floorBot-floorTop)*0.44},
+  {x:W*0.82+60,y:floorTop+(floorBot-floorTop)*0.72},
+  {x:W*0.46+60,y:floorTop+(floorBot-floorTop)*0.80}];
+
+function say(e,line){
+  e.bub.textContent=line; e.el.classList.add("talking");
+  clearTimeout(e._bt); e._bt=setTimeout(()=>e.el.classList.remove("talking"),3800);
+}
+function hearts(e){
+  for(let i=0;i<3;i++){
+    const h=document.createElement("span"); h.className="heart"; h.textContent="❤";
+    h.style.left=(e.x-10+i*12)+"px"; h.style.top=(e.y-95)+"px"; h.style.color=e.data.hex||"#f87171";
+    entsEl.appendChild(h); setTimeout(()=>h.remove(),1200);
+  }
+}
+
+/* ============ POINTER: drag, toss, pet, click ============ */
+let dragged=null;
+function wirePointer(e){
+  e.el.addEventListener("pointerdown",ev=>{
+    ev.preventDefault(); e.el.setPointerCapture(ev.pointerId);
+    dragged={e,sx:ev.clientX,sy:ev.clientY,lx:ev.clientX,ly:ev.clientY,lt:performance.now(),t0:performance.now(),moved:false};
+  });
+  e.el.addEventListener("pointermove",ev=>{
+    if(!dragged||dragged.e!==e) return;
+    const d=dragged;
+    if(!d.moved && Math.hypot(ev.clientX-d.sx,ev.clientY-d.sy)>8){ d.moved=true; e.dragging=true; e.thrown=false; e.el.classList.remove("sleeping"); }
+    if(d.moved){
+      const now=performance.now(), dt=Math.max(now-d.lt,1);
+      e.vx=(ev.clientX-d.lx)/dt*1000*.7; e.vy=(ev.clientY-d.ly)/dt*1000*.7;
+      e.x+=ev.clientX-d.lx; e.y+=ev.clientY-d.ly;
+      d.lx=ev.clientX; d.ly=ev.clientY; d.lt=now;
+    }
+  });
+  e.el.addEventListener("pointerup",ev=>{
+    if(!dragged||dragged.e!==e) return;
+    const d=dragged; dragged=null;
+    const held=performance.now()-d.t0;
+    if(d.moved){
+      e.dragging=false; e.thrown=true;
+      const sp=Math.hypot(e.vx,e.vy);
+      if(sp>420&&!reduceMotion){ e.el.classList.add("dizzy"); setTimeout(()=>e.el.classList.remove("dizzy"),1400);
+        say(e, e.isBoss?"Respect the suit!": e.kind==="ghost"?"...we float anyway...":"HEY! I'm working here!");
+        beep(300,80,.25,"sawtooth");
+      }
+    } else if(held>600){
+      hearts(e); beep(740,1180,.14,"sine");
+      say(e, e.isBoss?"Yes. I am doing a great job.": e.kind==="ghost"?"...kindness... even now...":"...ok that's nice, boss.");
+    } else {
+      if(e.isBoss) say(e,"That's you. Go inspect something.");
+      else openDossier(e.data,e.kind);
+    }
+  });
+  e.el.addEventListener("click",ev=>{ // keyboard activation only
+    if(ev.detail===0 && !e.isBoss) openDossier(e.data,e.kind);
+  });
+}
+
+/* ============ BOSS CONTROLS ============ */
+const keys={};
+addEventListener("keydown",ev=>{
+  const k=ev.key.toLowerCase();
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(ev.key.toLowerCase())) ev.preventDefault();
+  keys[k]=true;
+});
+addEventListener("keyup",ev=>{ keys[ev.key.toLowerCase()]=false; });
+let coinArm=null;
+stage.addEventListener("pointerdown",ev=>{
+  if(ev.target!==stage && !ev.target.closest(".floorgrid")) { /* décor clicks fall through via pointer-events:none */ }
+});
+stage.addEventListener("click",ev=>{
+  dossier.classList.remove("show");
+  if(ev.target.closest(".bot")||ev.target.closest(".tomb")||ev.target.closest(".clockwall")) return;
+  const r=stage.getBoundingClientRect(), x=ev.clientX-r.left, y=ev.clientY-r.top;
+  if(y>floorTop-20){ boss.tx=x; boss.ty=Math.min(Math.max(y,floorTop),floorBot); }
+});
+stage.addEventListener("dblclick",ev=>{
+  if(ev.target.closest(".bot")||ev.target.closest(".tomb")) return;
+  const r=stage.getBoundingClientRect(); spawnCoin(ev.clientX-r.left, Math.min(Math.max(ev.clientY-r.top,floorTop),floorBot));
+});
+
+/* ============ COINS ============ */
+const coins=[]; let fund=0;
+function spawnCoin(x,y){
+  if(coins.length>=5) return;
+  const el=document.createElement("div"); el.className="coin"; el.innerHTML=coinSVG();
+  el.style.left=x+"px"; el.style.top=y+"px";
+  document.getElementById("coins").appendChild(el);
+  coins.push({x,y,el,claimed:null}); beep(880,1320,.1,"square");
+}
+function coinLogic(){
+  coins.forEach(c=>{
+    if(!c.claimed){
+      let best=null,bd=1e9;
+      ents.forEach(e=>{ if(e.kind!=="bot"||e.isBoss||e.sleeping||e.dragging) return;
+        const d=Math.hypot(e.x-c.x,e.y-c.y); if(d<bd){bd=d;best=e;} });
+      if(best){ c.claimed=best; best.tx=c.x; best.ty=c.y; best.wait=9; }
+    } else {
+      const e=c.claimed;
+      if(e.dragging||e.sleeping){ c.claimed=null; return; }
+      e.tx=c.x; e.ty=c.y;
+      if(Math.hypot(e.x-c.x,e.y-c.y)<26){
+        c.el.remove(); coins.splice(coins.indexOf(c),1);
+        fund+=1; document.getElementById("fundval").textContent="$"+fund;
+        say(e,e.data.coinline||"Mine."); beep(1046,1568,.12,"square");
+        e.wait=1;
+      }
+    }
+  });
+}
+
+/* ============ MARKET CLOCK ============ */
+let marketOpen=false;
+function nyParts(){
+  const p=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour12:false,weekday:"short",hour:"2-digit",minute:"2-digit"}).formatToParts(new Date());
+  const g=t=>p.find(x=>x.type===t).value;
+  return {wd:g("weekday"),h:+g("hour")%24,m:+g("minute")};
+}
+function updateMarket(){
+  const {wd,h,m}=nyParts(); const mins=h*60+m, weekday=!["Sat","Sun"].includes(wd);
+  marketOpen=weekday&&mins>=570&&mins<960;
+  document.body.classList.toggle("closed",!marketOpen);
+  document.getElementById("lampdot").classList.toggle("open",marketOpen);
+  document.getElementById("mktstate").textContent=marketOpen?"MARKET OPEN":"MARKET CLOSED";
+  let sub;
+  if(marketOpen){const left=960-mins; sub=`· closes in ${Math.floor(left/60)}h ${left%60}m`;}
+  else if(weekday&&mins<570){const left=570-mins; sub=`· opens in ${Math.floor(left/60)}h ${left%60}m`;}
+  else sub="· bots rest until the next open";
+  document.getElementById("mktclock").textContent=` ${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")} ET · ${wd} ${sub}`;
+  const wc=document.getElementById("wallclock"); if(wc) wc.textContent=`${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;
+}
+updateMarket(); setInterval(updateMarket,15000);
+
+/* ============ EVENTS ============ */
+const news=document.getElementById("news"), tint=document.getElementById("tint");
+function banner(txt,cls){
+  news.textContent=txt; news.className="show "+(cls||"");
+  tint.className=cls||"";
+  setTimeout(()=>{news.className=""; tint.className="";},6500);
+}
+const EVENTS=[
+  function crash(){
+    banner("◆ BREAKING: FLASH DIP — SIMULATED DRILL ◆","red"); beep(220,90,.4,"sawtooth",.05);
+    ents.forEach(e=>{
+      if(e.isBoss||e.kind==="ghost") return;
+      if(e.data.id==="dip"){ e.tx=W*.55; e.ty=(floorTop+floorBot)/2; e.boost=3; say(e,"FINALLY. DISCOUNTS."); }
+      else { const p=spot(e.z); e.tx=p.x; e.ty=p.y; e.boost=3; say(e,["Stops ready!","Risk rules ON.","Steady... steady..."][Math.floor(Math.random()*3)]); }
+      setTimeout(()=>e.boost=1,4200);
+    });
+  },
+  function rally(){
+    banner("◆ BREAKING: TAPE GOES VERTICAL — SIMULATED DRILL ◆","green"); beep(523,1046,.35,"square",.045);
+    ents.forEach(e=>{
+      if(e.isBoss||e.kind==="ghost") return;
+      if(e.data.id==="momo"){ e.boost=3.2; say(e,"WE. RIDE."); setTimeout(()=>e.boost=1,4200); }
+      if(e.data.id==="brk"){ say(e,"Is that... a breakout?!"); }
+      if(e.data.id==="scout"){ say(e,"Momentum everywhere. Beautiful."); }
+    });
+  },
+  function fed(){
+    banner("◆ FED CHAIR IS SPEAKING — NOBODY MOVE ◆");
+    ents.forEach(e=>{ if(e.isBoss) return; e.frozen=3.2; say(e,"..."); });
+  },
+  function scoutping(){
+    banner("◆ SCOUT SIGNAL: WEEKLY SCAN COMPLETE ◆");
+    const s=ents.find(e=>e.data.id==="scout");
+    if(s){ s.boost=2.5; say(s,"105 scanned. Top five confirmed."); setTimeout(()=>s.boost=1,3500); }
+  }
+];
+setInterval(()=>{ if(document.hidden) return; if(Math.random()<.6) EVENTS[Math.floor(Math.random()*EVENTS.length)](); }, 52000);
+
+/* ============ DISCO (secret) ============ */
+let discoClicks=[], discoT=null;
+function wireDisco(){
+  const c=document.getElementById("discoclock"); if(!c) return;
+  c.addEventListener("click",()=>{
+    const now=performance.now();
+    discoClicks=discoClicks.filter(t=>now-t<1500); discoClicks.push(now);
+    if(discoClicks.length>=3){
+      discoClicks=[];
+      document.body.classList.add("disco"); beep(392,784,.5,"square",.05);
+      ents.forEach(e=>{ if(!e.isBoss&&Math.random()<.8) say(e,["PARTY PROTOCOL","dance.exe running","risk-managed moves only","🎉"][Math.floor(Math.random()*4)]); });
+      clearTimeout(discoT); discoT=setTimeout(()=>document.body.classList.remove("disco"),12000);
+    }
+  });
+}
+
+/* ============ BEHAVIOR LOOP ============ */
+const CLOSED_LINES={
+  momo:["Market's closed. Even trends nap.","See you at the open."],
+  dip:["Panic sleeps too. Goodnight.","zzz... discounts... zzz"],
+  brk:["The box can't break while I dream.","Recharging discipline."],
+  scout:["The market is closed. I am still reading.","105 tickers don't scan themselves.","Friday. Rotation. Soon."]
+};
+let last=performance.now();
+function loop(now){
+  const dt=Math.min((now-last)/1000,.08); last=now;
+  coinLogic();
+  ents.forEach(e=>{
+    if(e.dragging){ e.el.style.transform=`translate(${e.x}px,${e.y}px) translate(-50%,-100%) scale(1.05)`; e.el.style.zIndex=999; return; }
+    if(e.frozen>0){ e.frozen-=dt; e.el.style.transform=`translate(${e.x}px,${e.y}px) translate(-50%,-100%) scale(${depthScale(e)})`; return; }
+    if(e.thrown){
+      e.x+=e.vx*dt; e.y+=e.vy*dt;
+      const damp=Math.exp(-3.2*dt); e.vx*=damp; e.vy*=damp;
+      const x0=e.z.x0*W,x1=e.z.x1*W;
+      if(e.x<x0){e.x=x0;e.vx=Math.abs(e.vx)*.6} if(e.x>x1){e.x=x1;e.vx=-Math.abs(e.vx)*.6}
+      if(e.y<floorTop){e.y=floorTop;e.vy=Math.abs(e.vy)*.6} if(e.y>floorBot){e.y=floorBot;e.vy=-Math.abs(e.vy)*.6}
+      if(Math.hypot(e.vx,e.vy)<24){ e.thrown=false; e.tx=e.x; e.ty=e.y; e.wait=1; }
+    } else if(e.isBoss){
+      let kx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+      let ky=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+      if(kx||ky){ const n=Math.hypot(kx,ky); e.x+=kx/n*190*dt; e.y+=ky/n*190*dt; e.tx=e.x; e.ty=e.y; }
+      else{ const dx=e.tx-e.x,dy=e.ty-e.y,d=Math.hypot(dx,dy);
+        if(d>4){ e.x+=dx/d*180*dt; e.y+=dy/d*180*dt; } }
+      e.x=Math.min(Math.max(e.x,20),W-20); e.y=Math.min(Math.max(e.y,floorTop),floorBot);
+      e.wrap.style.transform=(keys.a||keys.arrowleft)?"scaleX(-1)":"";
+    } else {
+      const wantSleep=!marketOpen&&e.kind==="bot"&&e.data.sleeps&&!coins.length;
+      if(wantSleep&&e.deskIdx!==null){ const d=DESK_SPOTS()[e.deskIdx]; e.tx=d.x; e.ty=d.y; }
+      const dx=e.tx-e.x,dy=e.ty-e.y,dist=Math.hypot(dx,dy);
+      if(dist>4&&!reduceMotion){
+        const v=e.speed*e.boost*depthScale(e)*dt;
+        e.x+=dx/dist*v; e.y+=dy/dist*v;
+        e.wrap.style.transform=dx<0?"scaleX(-1)":"";
+        if(e.sleeping){e.sleeping=false;e.el.classList.remove("sleeping");}
+      } else {
+        if(wantSleep){ if(!e.sleeping){e.sleeping=true;e.el.classList.add("sleeping");e.el.classList.remove("talking");} }
+        else{
+          if(e.sleeping){e.sleeping=false;e.el.classList.remove("sleeping");}
+          e.wait-=dt;
+          if(e.wait<=0){const p=spot(e.z); e.tx=p.x; e.ty=p.y; e.wait=1.5+Math.random()*4;}
+        }
+      }
+      /* salute the boss */
+      e.greetCool-=dt;
+      if(e.kind==="bot"&&!e.sleeping&&e.greetCool<=0&&Math.hypot(boss.x-e.x,boss.y-e.y)<115){
+        e.greetCool=22; e.el.classList.add("greeting");
+        setTimeout(()=>e.el.classList.remove("greeting"),1000);
+        say(e,e.data.greet||"Boss."); beep(587,880,.09,"triangle");
+      }
+      e.talkAt-=dt;
+      if(e.talkAt<=0){
+        e.talkAt=8+Math.random()*12;
+        if(e.sleeping){ if(Math.random()<.25) say(e,(CLOSED_LINES[e.data.id]||["..."])[Math.floor(Math.random()*2)]); }
+        else{
+          const pool=(!marketOpen&&CLOSED_LINES[e.data.id])?CLOSED_LINES[e.data.id]:e.data.lines;
+          if(pool&&pool.length) say(e,pool[Math.floor(Math.random()*pool.length)]);
+        }
+      }
+    }
+    e.el.style.transform=`translate(${e.x}px,${e.y}px) translate(-50%,-100%) scale(${depthScale(e)})`;
+    e.el.style.zIndex=10+Math.round(e.y);
+  });
+  requestAnimationFrame(loop);
+}
+function depthScale(e){
+  const d=(e.y-floorTop)/Math.max(floorBot-floorTop,1);
+  return 0.62+0.55*Math.max(0,Math.min(1,d));
+}
+requestAnimationFrame(loop);
+
+/* ============ TICKER ============ */
+const tick=document.getElementById("tick");
+const prices=TICKS.map(([s,p])=>({s,p,d:0}));
+function tickHTML(){
+  const cells=prices.map(o=>{const cls=o.d>0?"up":o.d<0?"dn":"";const arrow=o.d>0?"▲":o.d<0?"▼":"·";
+    return `<span class="sym">${o.s}</span> <span class="px ${cls}">${o.p.toFixed(2)} ${arrow}</span>`;}).join("");
+  return `<span class="simtag">SIMULATED TAPE</span>${cells}`;
+}
+function renderTick(){ tick.innerHTML=tickHTML()+tickHTML(); }
+renderTick();
+setInterval(()=>{prices.forEach(o=>{const ch=(Math.random()-.5)*0.0022*o.p;o.d=ch;o.p=Math.max(1,o.p+ch);});renderTick();},2600);
+let tox=0;
+(function scroll(){tox-=0.55;const w=tick.scrollWidth/2;if(-tox>=w)tox+=w;tick.style.transform=`translateX(${tox}px)`;requestAnimationFrame(scroll);})();
+
+/* ============ DOSSIER ============ */
+const dossier=document.getElementById("dossier");
+function openDossier(d,kind){
+  document.getElementById("d-name").textContent=d.name;
+  document.getElementById("d-name").style.color=d.hex||"var(--ghost)";
+  document.getElementById("d-role").textContent=kind==="ghost"?"ARCHIVED DAY TRADER · DID NOT PASS THE EXAM":d.role;
+  const rows=kind==="ghost"?[["record",d.pf],["status","archived with honor"],["real dollars lost","$0.00 — paper only"]]:d.rows;
+  document.getElementById("d-rows").innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join("");
+  document.getElementById("d-quote").textContent=kind==="ghost"?d.story:d.quote;
+  document.getElementById("d-fine").textContent=kind==="ghost"
+    ?"The standard was pre-registered: PF < 1 over the long window → archived. It held for everyone."
+    :d.fine;
+  dossier.classList.add("show");
+}
+function wireTombs(){
+  document.querySelectorAll(".tomb").forEach(t=>{
+    t.addEventListener("click",ev=>{
+      ev.stopPropagation();
+      const i=+t.dataset.tomb,[nm,pf]=TOMBS[i];
+      const g=GHOSTS.find(x=>nm.startsWith(x.name.split(" ")[0]))||null;
+      openDossier({name:nm,pf:`PF ${pf}`,story:g?g.story:"Interviewed honestly. Bled after costs. Archived by the standard, remembered by the wall."},"ghost");
+    });
+  });
+}
+buildDecor();
+dossier.querySelector(".close").addEventListener("click",()=>dossier.classList.remove("show"));
+addEventListener("keydown",e=>{if(e.key==="Escape")dossier.classList.remove("show");});
+</script>
+</body>
+</html>
